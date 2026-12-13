@@ -1,3 +1,14 @@
+// Lantern Labyrinth — packaging entrypoint.
+// This file is the small courier for the game, not the game itself: the playable
+// hedge maze lives as plain static files under game/, and the stills that show
+// its title, lantern-lit corridors, and completion screen live in screenshots/.
+// Running this script gathers those two folders into the output directory and
+// asks the vendored make.fun helper to summarise them in dossier.json for the
+// judge. It deliberately adds no build step and no network access, so what is
+// judged is exactly what a browser opens offline from game/index.html. A short
+// preflight below names what is about to be packed, which makes a missing page
+// or an empty screenshot folder obvious in a local run before anything copies.
+//
 // A working best-game-01 entry (Node 22, standard library only): the game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
@@ -22,6 +33,28 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+// Lantern Labyrinth preflight: confirm the page a player opens is really here,
+// and say plainly what is being packed. Without game/index.html there is no
+// maze to hand in, so stop with a clear message instead of copying a hollow
+// folder and letting the dossier step report a more cryptic refusal later.
+const lanternIndexPage = join(here, 'game', 'index.html');
+if (!existsSync(lanternIndexPage)) {
+  console.error('Lantern Labyrinth: game/index.html is missing — nothing to package.');
+  console.error(`  looked for: ${lanternIndexPage}`);
+  process.exit(1);
+}
+const lanternShotsDir = join(here, 'screenshots');
+const lanternShots = existsSync(lanternShotsDir)
+  ? readdirSync(lanternShotsDir).filter((name) => !name.startsWith('.')).sort()
+  : [];
+if (lanternShots.length === 0) {
+  console.error('Lantern Labyrinth: warning — screenshots/ holds no images yet.');
+}
+console.log(
+  `Lantern Labyrinth: packaging game/index.html with ${lanternShots.length} screenshot(s)` +
+    `${lanternShots.length > 0 ? ` (${lanternShots.join(', ')})` : ''} -> ${out}`,
+);
+
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
@@ -43,6 +76,10 @@ try {
     join(out, 'dossier.json'),
     buildDossier(out, caps),
   );
+  // Report the finished dossier's size so a local run shows at a glance that
+  // the summary was written and how much room it takes beside the game files.
+  const lanternDossierBytes = lstatSync(join(out, 'dossier.json')).size;
+  console.log(`Lantern Labyrinth: wrote dossier.json (${lanternDossierBytes.toLocaleString('en-US')} bytes) in ${out}`);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
